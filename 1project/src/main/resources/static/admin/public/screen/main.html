@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>首页统计图</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.6.0/echarts.min.js"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/echarts-wordcloud/2.1.0/echarts-wordcloud.min.js"></script>
+    <script>
+        if (typeof echarts === 'undefined') {
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"><\/script>');
+        }
+    </script>
+    <link rel="stylesheet" href="./css/main.css">
+	<link rel="stylesheet" href="../css/diy.css">
+    <script src="./base.js"></script>
+	<style>
+		.Echarts-box .box{
+			min-height: 420px;
+		}
+        .update_word_cloud_btn {
+            cursor: pointer;
+            font-size: 12px;
+            position: absolute;
+            right: 20px;
+            top: 20px;
+            color: #999;
+        }
+	</style>
+</head>
+<body id="root_index" class="page_user page_user_chart">
+    <div class="container container-fluid Echarts-box">
+            <!-- 饼状图 -->
+        <div class="chart-container card chart box chart_box" style="display: none;position: relative;height:400px;" id="chart_ordinary_user_1_box">
+            <h2>普通用户统计</h2>
+            <div id="rose_chart_ordinary_user_1" style="width: 100%; height: 350px;"></div>
+        </div>
+                <!-- 饼状图 -->
+        <div class="chart-container card chart box chart_box" style="display: none;position: relative;height:400px;" id="chart_inheritance_activities_2_box">
+            <h2>传承活动统计</h2>
+            <div id="rose_chart_inheritance_activities_2" style="width: 100%; height: 350px;"></div>
+        </div>
+        </div>
+        <script src="./js/roseOption.js"></script>
+        <script src="./css/main_colors/roseColors.js"></script>
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const user_id = urlParams.get("user_id"); // 获取 user_id 的值
+        const user_group = urlParams.get("user_group"); // 获取 user_group 的值
+        if (!user_id || !user_group){
+            throw new Error("中断执行");
+        }
+
+        var permissions;
+
+        async function get_list() {
+            await fetch(baseUrl + '/api/auth/get_list?user_group='+user_group)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.result && data.result.list) {
+                            permissions = data.result.list
+                        }
+                    })
+                    .catch(err => {
+                        console.error('加载权限数据失败:', err);
+                    });
+        }
+
+        async function checkPermissionsAndShowCharts() {
+            await get_list();
+
+            function $get_power(path) {
+                if (!permissions){
+                    return null;
+                }
+                let list = permissions;
+                let obj;
+                for (var i = 0; i < list.length; i++) {
+                    var o = list[i];
+                    if (o.path === path) {
+                        obj = o;
+                        break;
+                    }
+                }
+                return obj;
+            }
+
+            /**
+             * 是否有统计字段的权限
+             */
+            function $check_figure(path) {
+                let o = $get_power(path);
+                if (o) {
+                    let option = JSON.parse(o.option);
+                    if (option.figure)
+                        return true
+                }
+                return false;
+            }
+
+            //权限验证
+                if ($check_figure('/ordinary_user/table')) {
+                let chart_ordinary_user_1_box = document.querySelector('#chart_ordinary_user_1_box')
+                if (chart_ordinary_user_1_box) {
+                    chart_ordinary_user_1_box.style.display = 'block'
+                }
+            }
+                    if ($check_figure('/inheritance_activities/table')) {
+                let chart_inheritance_activities_2_box = document.querySelector('#chart_inheritance_activities_2_box')
+                if (chart_inheritance_activities_2_box) {
+                    chart_inheritance_activities_2_box.style.display = 'block'
+                }
+            }
+                resizeChart();
+        }
+
+        // 执行权限检查和图表显示
+        checkPermissionsAndShowCharts();
+
+        // 用户列表缓存
+        let userListCache = [];
+
+        // 获取用户列表并缓存
+        async function fetchAndCacheUserList() {
+            await fetch(baseUrl + '/api/user/get_list')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.result && data.result.list) {
+                        userListCache = data.result.list;
+                    }
+                })
+                .catch(err => {
+                    console.error('获取用户列表失败:', err);
+                });
+        }
+
+        fetchAndCacheUserList();
+
+        // 通过 user_id 获取 nickname
+        function getNicknameByUserId(userId) {
+            const user = userListCache.find(u => u.user_id === userId);
+            return user ? user.nickname : '未知用户';
+        }
+
+        // 获取地址
+        function fullUrl(url) {
+            var url_new = "";
+            if (url) {
+                if (url.indexOf("~/") === 0) {
+                    url_new = url.replace('~/', baseUrl+'/');
+                } else if (url.indexOf("/http://") === 0) {
+                    url_new = url.replace('/http://', 'http://');
+                } else if (url.indexOf("/") === 0) {
+                    url_new = url.replace('/', baseUrl+'/');
+                } else if (url.indexOf("~") === 0) {
+                    url_new = url.replace('~', '');
+                } else {
+                    url_new = url;
+                }
+            }
+            return url_new;
+        }
+
+        // 处理时间
+        function toTime(time, format) {
+            let ret = "";
+            if(time){
+                let is_date = time instanceof Date;
+                let is_num = typeof(time) == 'number';
+                if(is_date){
+                    ret = toStr(time,format);
+                }
+                else if(is_num){
+                    let t = new Date(time);
+                    ret = toStr(t,format);
+                }
+                else {
+                    let reg = /^(20|21|22|23|[0-1]\d):[0-5]\d:[0-5]\d$/;
+                    let regExp = new RegExp(reg);
+                    if(regExp.test(time)){
+                        ret = time;
+                    }else {
+                        ret = toDateStr(new Date(time.replace('T', ' ').replace('Z', '').replaceAll('-', '/')),format);
+                    }
+                }
+            }
+            return ret;
+        }
+
+        function toStr(t,format) {
+            var o = {
+                "M+": t.getMonth() + 1,
+                "d+": t.getDate(),
+                "h+": t.getHours(),
+                "m+": t.getMinutes(),
+                "s+": t.getSeconds(),
+                "q+": Math.floor((t.getMonth() + 3) / 3),
+                "S": t.getMilliseconds()
+            };
+            if (/(y+)/.test(format)) {
+                var x = RegExp.$1;
+                format = format.replace(x, (t.getFullYear() + "").substr(4 - x.length));
+            }
+            for (var k in o) {
+                if (new RegExp("(" + k + ")").test(format)) {
+                var x = RegExp.$1;
+                format = format.replace(x, x.length == 1 ? o[k] : ("00" + o[k]).substr(("" + o[k]).length));
+                }
+            }
+            return format;
+        }
+
+        function toDateStr(time,format) {
+            let o = {
+                "M+": time.getMonth() + 1,
+                "d+": time.getDate(),
+                "h+": time.getHours(),
+                "m+": time.getMinutes(),
+                "s+": time.getSeconds(),
+                "q+": Math.floor((time.getMonth() + 3) / 3),
+                "S": time.getMilliseconds()
+            };
+            if (/(y+)/.test(format)) {
+                let x = RegExp.$1;
+                format = format.replace(x, (time.getFullYear() + "").substr(4 - x.length));
+            }
+            for (let k in o) {
+                if (new RegExp("(" + k + ")").test(format)) {
+                    let x = RegExp.$1;
+                    format = format.replace(x, x.length === 1 ? o[k] : ("00" + o[k]).substr(("" + o[k]).length));
+                }
+            }
+            return format;
+        }
+
+            // 饼状图
+        var rose_chart_ordinary_user_1 = echarts.init(document.getElementById('rose_chart_ordinary_user_1'));
+        async function update_rose_chart_ordinary_user_1() {
+            let queryData = {}
+                    let queryString = '';
+            if (Object.keys(queryData).length > 0){
+                queryString = '&'+new URLSearchParams(queryData).toString();
+            }
+            await fetch(baseUrl + '/api/ordinary_user/list_group?groupby=user_gender'+queryString)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.result && data.result.list && data.result.list.length > 0) {
+                            // 解析接口数据
+                            let list = data.result.list;
+                            let roseLabels = list.map(item => item.user_gender || item[1]);
+                            let roseData = list.map(item => item.count || item[0]);
+                            rose_chart_ordinary_user_1.setOption(getRoseOption(roseData, roseLabels));
+                        }else{
+                            showNoDataPlaceholder(rose_chart_ordinary_user_1, '');
+                        }
+                    })
+                    .catch(err => {
+                        console.error('获取南丁格尔玫瑰图数据失败:', err);
+                    });
+        }
+        document.addEventListener('DOMContentLoaded', function() {
+            update_rose_chart_ordinary_user_1();
+        });
+                // 饼状图
+        var rose_chart_inheritance_activities_2 = echarts.init(document.getElementById('rose_chart_inheritance_activities_2'));
+        async function update_rose_chart_inheritance_activities_2() {
+            let queryData = {}
+                    let queryString = '';
+            if (Object.keys(queryData).length > 0){
+                queryString = '&'+new URLSearchParams(queryData).toString();
+            }
+            await fetch(baseUrl + '/api/inheritance_activities/list_group?groupby=activity_type'+queryString)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.result && data.result.list && data.result.list.length > 0) {
+                            // 解析接口数据
+                            let list = data.result.list;
+                            let roseLabels = list.map(item => item.activity_type || item[1]);
+                            let roseData = list.map(item => item.count || item[0]);
+                            rose_chart_inheritance_activities_2.setOption(getRoseOption(roseData, roseLabels));
+                        }else{
+                            showNoDataPlaceholder(rose_chart_inheritance_activities_2, '');
+                        }
+                    })
+                    .catch(err => {
+                        console.error('获取南丁格尔玫瑰图数据失败:', err);
+                    });
+        }
+        document.addEventListener('DOMContentLoaded', function() {
+            update_rose_chart_inheritance_activities_2();
+        });
+    
+        // 添加显示暂无数据占位图的函数
+        function showNoDataPlaceholder(chartInstance) {
+            const option = {
+                graphic: {
+                    type: 'group',
+                    left: 'center',
+                    top: 'center',
+                    children: [
+                        {
+                            type: 'image',
+                            style: {
+                                image: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCA4MCA4MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3QgeD0iMTUiIHk9IjM1IiB3aWR0aD0iMTAiIGhlaWdodD0iMzAiIGZpbGw9IiNFRUVFRUUiLz4KPHJlY3QgeD0iMzAiIHk9IjI1IiB3aWR0aD0iMTAiIGhlaWdodD0iNDAiIGZpbGw9IiNFRUVFRUUiLz4KPHJlY3QgeD0iNDUiIHk9IjIwIiB3aWR0aD0iMTAiIGhlaWdodD0iNDUiIGZpbGw9IiNFRUVFRUUiLz4KPHJlY3QgeD0iNjAiIHk9IjMwIiB3aWR0aD0iMTAiIGhlaWdodD0iMzUiIGZpbGw9IiNFRUVFRUUiLz4KPC9zdmc+',
+                                width: 100,
+                                height: 100
+                            }
+                        },
+                        {
+                            type: 'text',
+                            style: {
+                                text: '暂无数据',
+                                fontSize: 16,
+                                fill: '#999',
+                                y: 100,
+                                x: 20
+                            }
+                        }
+                    ]
+                },
+                xAxis: { show: false },
+                yAxis: { show: false },
+                series: [],
+                tooltip: { show: false },
+                grid: { show: false }
+            };
+
+            chartInstance.setOption(option, true);
+        };
+
+        function resizeChart() {
+                        rose_chart_ordinary_user_1.resize();
+                                    rose_chart_inheritance_activities_2.resize();
+                    }
+
+        // 窗口大小改变时，重置图表大小
+        window.addEventListener('resize', resizeChart);
+    </script>
+</body>
+</html>
